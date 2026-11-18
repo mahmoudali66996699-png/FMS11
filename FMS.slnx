@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="../FMS.BusinessLogic/FMS.BusinessLogic.csproj" Id="fdd24e28-4e39-4b62-a92e-58566b64d5f1" />
+  <Project Path="../FMS.Common/FMS.Common.csproj" Id="211359a7-34e4-458a-8229-39323cd666a0" />
+  <Project Path="../FMS.DataAccess/FMS.DataAccess.csproj" Id="37bc2a1e-75b9-4857-9748-d9a181c31cfa" />
+  <Project Path="FMS.csproj" />
+  <Project Path="../FMS.Tests/FMS.Tests.csproj" />
+</Solution>
