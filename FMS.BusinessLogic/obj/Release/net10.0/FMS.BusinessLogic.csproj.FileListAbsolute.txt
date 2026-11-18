@@ -1,0 +1,17 @@
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.BusinessLogic.deps.json
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.BusinessLogic.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.BusinessLogic.pdb
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.Common.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.DataAccess.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.Common.pdb
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\bin\Release\net10.0\FMS.DataAccess.pdb
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.csproj.AssemblyReference.cache
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.GeneratedMSBuildEditorConfig.editorconfig
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.AssemblyInfoInputs.cache
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.AssemblyInfo.cs
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.csproj.CoreCompileInputs.cache
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.Busi.EE6913F1.Up2Date
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\refint\FMS.BusinessLogic.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\FMS.BusinessLogic.pdb
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Release\net10.0\ref\FMS.BusinessLogic.dll

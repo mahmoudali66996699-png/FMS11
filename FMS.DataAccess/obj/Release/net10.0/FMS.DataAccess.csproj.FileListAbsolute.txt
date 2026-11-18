@@ -1,0 +1,14 @@
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\bin\Release\net10.0\FMS.DataAccess.deps.json
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\bin\Release\net10.0\FMS.DataAccess.runtimeconfig.json
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\bin\Release\net10.0\FMS.DataAccess.dll
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\bin\Release\net10.0\FMS.DataAccess.pdb
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.csproj.AssemblyReference.cache
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.GeneratedMSBuildEditorConfig.editorconfig
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.AssemblyInfoInputs.cache
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.AssemblyInfo.cs
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.csproj.CoreCompileInputs.cache
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.dll
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\refint\FMS.DataAccess.dll
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.pdb
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\FMS.DataAccess.genruntimeconfig.cache
+D:\FMS_Project\Bakend\FMS\FMS.DataAccess\obj\Release\net10.0\ref\FMS.DataAccess.dll
