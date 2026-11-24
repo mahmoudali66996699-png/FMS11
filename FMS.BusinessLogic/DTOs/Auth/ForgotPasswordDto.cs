@@ -1,13 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.ComponentModel.DataAnnotations;
 
-namespace FMS.BusinessLogic.DTOs.Auth
+namespace FMS.BusinessLogic.DTOs.Auth;
+
+public class ForgotPasswordDto
 {
-    public class ForgotPasswordDto
-    {
-        public string Email { get; set; } = string.Empty;
-    }
-
-   
+    [Required(ErrorMessage = "Email is required")]
+    [EmailAddress(ErrorMessage = "Invalid email format")]
+    [MaxLength(254, ErrorMessage = "Email must not exceed 254 characters")]
+    public string Email { get; set; } = null!;
 }
