@@ -139,6 +139,29 @@ public class UserService : IUserService
         }
     }
 
+    public async Task<Result<UserDto>> ResetPasswordAsync(int id, AdminResetPasswordDto dto)
+    {
+        var user = await _userRepository.GetByIdAsync(id);
+        if (user == null)
+            return Result<UserDto>.Fail("User not found", ErrorType.NotFound);
+
+        try
+        {
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+            // Invalidates every JWT issued before this moment, same as a self-service reset.
+            user.SecurityStamp = Guid.NewGuid();
+            _userRepository.Update(user);
+            await _userRepository.SaveChangesAsync();
+
+            return Result<UserDto>.Ok(MapToDto(user), "Password reset successfully");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to reset the password of user {UserId}.", id);
+            return Result<UserDto>.Fail("Failed to reset the password.", ErrorType.Unexpected);
+        }
+    }
+
     private static UserDto MapToDto(User user) => new()
     {
         Id = user.Id,
