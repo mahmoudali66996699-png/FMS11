@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace FMS.BusinessLogic.Services.Email;
+namespace FMS.Notifications.Services.Email;
 
 public class SmtpOptions
 {

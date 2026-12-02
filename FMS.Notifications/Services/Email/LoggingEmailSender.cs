@@ -1,6 +1,4 @@
-using Microsoft.Extensions.Logging;
-
-namespace FMS.BusinessLogic.Services.Email;
+namespace FMS.Notifications.Services.Email;
 
 // Development-only stand-in: never contacts a real mail server, just makes the
 // message visible so the link/code can be copied straight out of the console.

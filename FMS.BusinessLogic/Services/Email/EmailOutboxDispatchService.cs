@@ -1,6 +1,7 @@
 using System.Text.Json;
+using FMS.BusinessLogic.Services.Messaging;
+using FMS.Common.Messaging;
 using FMS.DataAccess.Repositories.EmailOutbox;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace FMS.BusinessLogic.Services.Email;
@@ -16,21 +17,18 @@ public class EmailOutboxDispatchService : IEmailOutboxDispatchService
     };
 
     private readonly IEmailOutboxRepository _outboxRepository;
-    private readonly IEmailSender _emailSender;
-    private readonly IConfiguration _configuration;
+    private readonly IMessagePublisher _messagePublisher;
     private readonly ILogger<EmailOutboxDispatchService> _logger;
     private readonly TimeProvider _timeProvider;
 
     public EmailOutboxDispatchService(
         IEmailOutboxRepository outboxRepository,
-        IEmailSender emailSender,
-        IConfiguration configuration,
+        IMessagePublisher messagePublisher,
         ILogger<EmailOutboxDispatchService> logger,
         TimeProvider timeProvider)
     {
         _outboxRepository = outboxRepository;
-        _emailSender = emailSender;
-        _configuration = configuration;
+        _messagePublisher = messagePublisher;
         _logger = logger;
         _timeProvider = timeProvider;
     }
@@ -51,12 +49,11 @@ public class EmailOutboxDispatchService : IEmailOutboxDispatchService
     {
         try
         {
-            var (toEmail, subject, body) = BuildEmail(message);
-            await _emailSender.SendAsync(toEmail, subject, body, cancellationToken);
+            await PublishMessageAsync(message, cancellationToken);
 
-            message.Status = "Sent";
+            message.Status = "Published";
             message.SentAt = _timeProvider.GetUtcNow().UtcDateTime;
-            // The raw token (or any other sensitive content) must not linger once sent.
+            // The raw token (or any other sensitive content) must not linger once published.
             message.Payload = null;
         }
         catch (Exception ex)
@@ -82,36 +79,33 @@ public class EmailOutboxDispatchService : IEmailOutboxDispatchService
         await _outboxRepository.SaveChangesAsync();
     }
 
-    private (string ToEmail, string Subject, string Body) BuildEmail(FMS.DataAccess.Models.EmailOutbox message)
+    // Building the email body (subject, link text) is now FMS.Notifications'
+    // job — this only translates the outbox row into the matching contract.
+    private Task PublishMessageAsync(FMS.DataAccess.Models.EmailOutbox message, CancellationToken cancellationToken)
     {
         var toEmail = message.RecipientUser.Email;
+        var occurredAt = _timeProvider.GetUtcNow();
 
         switch (message.MessageType)
         {
             case "PasswordReset":
             {
-                var data = JsonSerializer.Deserialize<PasswordResetEmailData>(message.Payload!, PayloadJsonOptions)
-                    ?? throw new InvalidOperationException($"Email outbox message {message.Id} has an unreadable PasswordReset payload.");
+                var data = ReadTokenPayload(message);
+                var contract = new PasswordResetRequested(Guid.NewGuid(), occurredAt, toEmail, data.Username, data.Token);
+                return _messagePublisher.PublishAsync(contract, cancellationToken);
+            }
 
-                var baseUrl = _configuration["App:FrontendBaseUrl"]?.TrimEnd('/')
-                    ?? throw new InvalidOperationException("App:FrontendBaseUrl is not configured.");
-                var link = $"{baseUrl}/reset-password?token={data.Token}";
-
-                var subject = "Password reset request";
-                var body =
-                    $"Hello {data.Username},\n\n" +
-                    "Use the link below to reset your password. It expires in 30 minutes and can only be used once.\n\n" +
-                    $"{link}\n\n" +
-                    "If you did not request this, you can safely ignore this email.";
-
-                return (toEmail, subject, body);
+            case "EmailVerification":
+            {
+                var data = ReadTokenPayload(message);
+                var contract = new EmailVerificationRequested(Guid.NewGuid(), occurredAt, toEmail, data.Username, data.Token);
+                return _messagePublisher.PublishAsync(contract, cancellationToken);
             }
 
             case "PasswordChanged":
             {
-                var subject = "Your password was changed";
-                var body = "Your password was just changed. If this wasn't you, contact an administrator immediately.";
-                return (toEmail, subject, body);
+                var contract = new PasswordChanged(Guid.NewGuid(), occurredAt, toEmail);
+                return _messagePublisher.PublishAsync(contract, cancellationToken);
             }
 
             default:
@@ -119,5 +113,10 @@ public class EmailOutboxDispatchService : IEmailOutboxDispatchService
         }
     }
 
-    private sealed record PasswordResetEmailData(string Token, string Username);
+    private TokenEmailData ReadTokenPayload(FMS.DataAccess.Models.EmailOutbox message) =>
+        JsonSerializer.Deserialize<TokenEmailData>(message.Payload!, PayloadJsonOptions)
+            ?? throw new InvalidOperationException($"Email outbox message {message.Id} has an unreadable {message.MessageType} payload.");
+
+    // Payload shared by every email that carries a one-time link.
+    private sealed record TokenEmailData(string Token, string Username);
 }
