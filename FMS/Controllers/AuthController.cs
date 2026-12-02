@@ -55,4 +55,23 @@ public class AuthController : ControllerBase
         var result = await _authService.ResetPasswordAsync(dto);
         return result.Success ? Ok(result) : BadRequest(result);
     }
+
+    // Proves the registrant owns the address: the emailed one-time token marks it verified.
+    [HttpPost("verify-email")]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> VerifyEmail(VerifyEmailDto dto)
+    {
+        var result = await _authService.VerifyEmailAsync(dto);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    // Always the same response, so this can't be used to discover which emails have accounts.
+    [HttpPost("resend-verification")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ResendVerification(ResendVerificationDto dto)
+    {
+        await _authService.ResendVerificationAsync(dto);
+        return Ok(new { message = "If this email is registered and not yet verified, a new verification link is on its way." });
+    }
 }

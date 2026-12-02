@@ -25,6 +25,7 @@ using FMS.DataAccess.Repositories.Staff;
 using FMS.DataAccess.Repositories.Category;
 using FMS.DataAccess.Repositories.Dashboard;
 using FMS.DataAccess.Repositories.EmailOutbox;
+using FMS.DataAccess.Repositories.EmailVerificationTokens;
 using FMS.DataAccess.Repositories.Notifications;
 using FMS.DataAccess.Repositories.PasswordResetTokens;
 using FMS.DataAccess.Repositories.Phases;
@@ -66,6 +67,7 @@ builder.Services.AddScoped<IStaffRepository, StaffRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
 builder.Services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
+builder.Services.AddScoped<IEmailVerificationTokenRepository, EmailVerificationTokenRepository>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
 builder.Services.AddScoped<IFloorPlanRepository, FloorPlanRepository>();
@@ -85,19 +87,20 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IPasswordResetTokenGenerator, PasswordResetTokenGenerator>();
 
-// Dev never touches a real mail server; everywhere else sends through SMTP,
-// with its settings validated at startup instead of failing on first send.
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
-}
-else
+// Email:UseSmtp (not the environment) decides this, so a developer can opt into
+// sending through a real mailbox locally without it silently flipping back off
+// outside Development. Its settings are validated at startup, not on first send.
+if (builder.Configuration.GetValue<bool>("Email:UseSmtp"))
 {
     builder.Services.AddOptions<SmtpOptions>()
         .Bind(builder.Configuration.GetSection("Smtp"))
         .ValidateDataAnnotations()
         .ValidateOnStart();
     builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
 }
 
 builder.Services.AddScoped<IEmailOutboxDispatchService, EmailOutboxDispatchService>();

@@ -68,6 +68,22 @@ namespace FMS.Controllers
         }
 
         [Authorize(Roles = "Admin")]
+        [HttpPost("{id}/copy")]
+        [ProducesResponseType(typeof(RoomResponseDto), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> CopyRoom(int id)
+        {
+            var result = await _roomService.CopyRoomAsync(id);
+            if (!result.Success)
+                return result.ErrorType == FMS.Common.ErrorType.NotFound
+                    ? NotFound(result.Message)
+                    : BadRequest(result.Message);
+
+            return CreatedAtAction(nameof(GetRoomById), new { id = result.Data!.Id }, result.Data);
+        }
+
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
