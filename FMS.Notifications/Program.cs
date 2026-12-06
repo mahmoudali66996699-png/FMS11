@@ -3,7 +3,7 @@ using FMS.Notifications.Idempotency;
 using FMS.Notifications.Messaging;
 using FMS.Notifications.Services.Email;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<RabbitMqOptions>()
     .Bind(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
@@ -26,5 +26,10 @@ else
 
 builder.Services.AddHostedService<NotificationConsumerService>();
 
-var host = builder.Build();
-host.Run();
+var app = builder.Build();
+
+// Used by the Gateway (and ops) to confirm this service is up; no dependency checks,
+// just proof the process is alive and listening.
+app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
+
+app.Run();

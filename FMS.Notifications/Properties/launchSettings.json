@@ -4,6 +4,7 @@
     "FMS.Notifications": {
       "commandName": "Project",
       "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:5295",
       "environmentVariables": {
         "DOTNET_ENVIRONMENT": "Development"
       }
