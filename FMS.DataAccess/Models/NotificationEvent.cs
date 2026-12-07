@@ -15,8 +15,6 @@ public partial class NotificationEvent
 
     public DateTime CreatedAt { get; set; }
 
-    public virtual ICollection<EmailOutbox> EmailOutboxes { get; set; } = new List<EmailOutbox>();
-
     public virtual PhaseRun? PhaseRun { get; set; }
 
     public virtual Room? Room { get; set; }

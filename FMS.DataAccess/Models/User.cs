@@ -13,6 +13,10 @@ public partial class User
 
     public string PasswordHash { get; set; } = null!;
 
+    // Changes whenever the password changes, so a JWT issued before that moment
+    // stops being accepted immediately instead of waiting out its expiry.
+    public Guid SecurityStamp { get; set; }
+
     public string Role { get; set; } = null!;
 
     public bool IsActive { get; set; }
@@ -26,6 +30,8 @@ public partial class User
     public virtual ICollection<ArchiveTaskSnapshot> ArchiveTaskSnapshots { get; set; } = new List<ArchiveTaskSnapshot>();
 
     public virtual ICollection<EmailOutbox> EmailOutboxes { get; set; } = new List<EmailOutbox>();
+
+    public virtual ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
 
     public virtual Profile? Profile { get; set; }
 

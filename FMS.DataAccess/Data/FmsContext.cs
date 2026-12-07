@@ -26,6 +26,8 @@ public partial class FmsContext : DbContext
 
     public virtual DbSet<NotificationEvent> NotificationEvents { get; set; }
 
+    public virtual DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
+
     public virtual DbSet<Phase> Phases { get; set; }
 
     public virtual DbSet<PhaseRun> PhaseRuns { get; set; }
@@ -134,14 +136,19 @@ public partial class FmsContext : DbContext
 
             entity.HasIndex(e => new { e.Status, e.Attempts }, "IX_EO_Status").HasFilter("([status] IN ('Pending', 'Failed'))");
 
-            entity.HasIndex(e => new { e.NotificationEventId, e.RecipientUserId }, "UQ_EO_Dedup").IsUnique();
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Attempts).HasColumnName("attempts");
             entity.Property(e => e.LastAttemptedAt)
                 .HasPrecision(0)
                 .HasColumnName("last_attempted_at");
-            entity.Property(e => e.NotificationEventId).HasColumnName("notification_event_id");
+            entity.Property(e => e.MessageType)
+                .HasMaxLength(30)
+                .HasColumnName("message_type");
+            entity.Property(e => e.Payload).HasColumnName("payload");
+            entity.Property(e => e.NextAttemptAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysutcdatetime())")
+                .HasColumnName("next_attempt_at");
             entity.Property(e => e.RecipientUserId).HasColumnName("recipient_user_id");
             entity.Property(e => e.SentAt)
                 .HasPrecision(0)
@@ -150,10 +157,6 @@ public partial class FmsContext : DbContext
                 .HasMaxLength(10)
                 .HasDefaultValue("Pending")
                 .HasColumnName("status");
-
-            entity.HasOne(d => d.NotificationEvent).WithMany(p => p.EmailOutboxes)
-                .HasForeignKey(d => d.NotificationEventId)
-                .HasConstraintName("FK_EO_Event");
 
             entity.HasOne(d => d.RecipientUser).WithMany(p => p.EmailOutboxes)
                 .HasForeignKey(d => d.RecipientUserId)
@@ -204,6 +207,36 @@ public partial class FmsContext : DbContext
                 .HasForeignKey(d => d.RoomId)
                 .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("FK_NE_Room");
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK_PRT");
+
+            entity.HasIndex(e => e.TokenHash, "UQ_PRT_TokenHash").IsUnique();
+
+            entity.HasIndex(e => e.UserId, "IX_PRT_UserId");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.TokenHash)
+                .HasMaxLength(32)
+                .IsFixedLength()
+                .HasColumnName("token_hash");
+            entity.Property(e => e.ExpiresAt)
+                .HasPrecision(0)
+                .HasColumnName("expires_at");
+            entity.Property(e => e.UsedAt)
+                .HasPrecision(0)
+                .HasColumnName("used_at");
+            entity.Property(e => e.CreatedAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysutcdatetime())")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.User).WithMany(p => p.PasswordResetTokens)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("FK_PRT_User");
         });
 
         modelBuilder.Entity<Phase>(entity =>
@@ -526,6 +559,9 @@ public partial class FmsContext : DbContext
             entity.Property(e => e.Role)
                 .HasMaxLength(10)
                 .HasColumnName("role");
+            entity.Property(e => e.SecurityStamp)
+                .HasDefaultValueSql("(newid())")
+                .HasColumnName("security_stamp");
             entity.Property(e => e.Username)
                 .HasMaxLength(50)
                 .HasColumnName("username");
@@ -544,6 +580,9 @@ public partial class FmsContext : DbContext
                 .HasPrecision(0)
                 .HasColumnName("read_at");
             entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.DispatchAt)
+                .HasPrecision(0)
+                .HasColumnName("dispatch_at");
 
             entity.HasOne(d => d.NotificationEvent).WithMany(p => p.UserNotifications)
                 .HasForeignKey(d => d.NotificationEventId)

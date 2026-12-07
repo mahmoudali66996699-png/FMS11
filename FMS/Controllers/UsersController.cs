@@ -1,4 +1,5 @@
-﻿using FMS.BusinessLogic.Services.Users;
+﻿using FMS.BusinessLogic.DTOs.Users;
+using FMS.BusinessLogic.Services.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -65,6 +66,14 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> Deactivate(int id)
     {
         var result = await _userService.DeactivateAsync(id);
+        if (result.Success) return Ok(result);
+        return result.ErrorType == FMS.Common.ErrorType.NotFound ? NotFound(result) : BadRequest(result);
+    }
+
+    [HttpPost("{id:int}/reset-password")]
+    public async Task<IActionResult> ResetPassword(int id, [FromBody] AdminResetPasswordDto dto)
+    {
+        var result = await _userService.ResetPasswordAsync(id, dto);
         if (result.Success) return Ok(result);
         return result.ErrorType == FMS.Common.ErrorType.NotFound ? NotFound(result) : BadRequest(result);
     }
