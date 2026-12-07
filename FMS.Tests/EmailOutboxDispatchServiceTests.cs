@@ -1,7 +1,8 @@
 using FMS.BusinessLogic.Services.Email;
+using FMS.BusinessLogic.Services.Messaging;
+using FMS.Common.Messaging;
 using FMS.DataAccess.Models;
 using FMS.DataAccess.Repositories.EmailOutbox;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -31,22 +32,21 @@ public sealed class EmailOutboxDispatchServiceTests
             Task.FromResult(Messages.Where(m => m.Status == "Pending").Take(batchSize).ToList());
     }
 
-    private sealed class FakeEmailSender : IEmailSender
+    private sealed class FakeMessagePublisher : IMessagePublisher
     {
-        public Func<string, bool> ShouldFail { get; set; } = _ => false;
-        public List<string> SentTo { get; } = new();
+        public Func<INotificationMessage, bool> ShouldFail { get; set; } = _ => false;
+        public List<INotificationMessage> Published { get; } = new();
 
-        public Task SendAsync(string toEmail, string subject, string body, CancellationToken cancellationToken = default)
+        public Task PublishAsync<TMessage>(TMessage message, CancellationToken cancellationToken = default)
+            where TMessage : INotificationMessage
         {
-            if (ShouldFail(toEmail))
-                throw new InvalidOperationException("Simulated send failure");
+            if (ShouldFail(message))
+                throw new InvalidOperationException("Simulated publish failure");
 
-            SentTo.Add(toEmail);
+            Published.Add(message);
             return Task.CompletedTask;
         }
     }
-
-    private static IConfiguration EmptyConfig() => new ConfigurationBuilder().Build();
 
     private static EmailOutbox PendingMessage(int id, User recipient) => new()
     {
@@ -58,16 +58,24 @@ public sealed class EmailOutboxDispatchServiceTests
         NextAttemptAt = DateTime.UtcNow
     };
 
+    private static string EmailOf(INotificationMessage message) => message switch
+    {
+        PasswordChanged m => m.RecipientEmail,
+        PasswordResetRequested m => m.RecipientEmail,
+        EmailVerificationRequested m => m.RecipientEmail,
+        _ => throw new InvalidOperationException("Unexpected message type")
+    };
+
     [Fact]
-    public async Task FailedSendsIncrementAttemptsRespectBackoffAndFailPermanentlyAfterFiveTries()
+    public async Task FailedPublishesIncrementAttemptsRespectBackoffAndFailPermanentlyAfterFiveTries()
     {
         var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var now = fakeTime.GetUtcNow().UtcDateTime;
         var user = new User { Id = 1, Username = "amal", Email = "amal@example.com", Role = "User" };
         var message = PendingMessage(1, user);
         var outbox = new MemoryEmailOutbox(message);
-        var sender = new FakeEmailSender { ShouldFail = _ => true };
-        var service = new EmailOutboxDispatchService(outbox, sender, EmptyConfig(), NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
+        var publisher = new FakeMessagePublisher { ShouldFail = _ => true };
+        var service = new EmailOutboxDispatchService(outbox, publisher, NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
 
         var expectedBackoffMinutes = new[] { 1, 2, 4, 8 };
         for (var attempt = 1; attempt <= 4; attempt++)
@@ -87,6 +95,49 @@ public sealed class EmailOutboxDispatchServiceTests
     }
 
     [Fact]
+    public async Task VerificationMessageCarriesTheTokenAndIsMarkedPublishedWithThePayloadCleared()
+    {
+        var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var user = new User { Id = 1, Username = "amal", Email = "amal@example.com", Role = "User" };
+        var message = PendingMessage(1, user);
+        message.MessageType = "EmailVerification";
+        message.Payload = "{\"token\":\"abc-123\",\"username\":\"amal\"}";
+        var outbox = new MemoryEmailOutbox(message);
+        var publisher = new FakeMessagePublisher();
+        var service = new EmailOutboxDispatchService(outbox, publisher, NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
+
+        await service.ProcessPendingAsync(CancellationToken.None);
+
+        var published = Assert.IsType<EmailVerificationRequested>(Assert.Single(publisher.Published));
+        Assert.Equal("amal@example.com", published.RecipientEmail);
+        Assert.Equal("amal", published.Username);
+        Assert.Equal("abc-123", published.Token);
+        Assert.NotEqual(Guid.Empty, published.MessageId);
+        Assert.Equal("Published", message.Status);
+        Assert.Null(message.Payload);
+    }
+
+    [Fact]
+    public async Task PasswordResetMessageCarriesTheTokenAndUsername()
+    {
+        var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var user = new User { Id = 1, Username = "amal", Email = "amal@example.com", Role = "User" };
+        var message = PendingMessage(1, user);
+        message.MessageType = "PasswordReset";
+        message.Payload = "{\"token\":\"reset-xyz\",\"username\":\"amal\"}";
+        var outbox = new MemoryEmailOutbox(message);
+        var publisher = new FakeMessagePublisher();
+        var service = new EmailOutboxDispatchService(outbox, publisher, NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
+
+        await service.ProcessPendingAsync(CancellationToken.None);
+
+        var published = Assert.IsType<PasswordResetRequested>(Assert.Single(publisher.Published));
+        Assert.Equal("reset-xyz", published.Token);
+        Assert.Equal("amal", published.Username);
+        Assert.Equal("Published", message.Status);
+    }
+
+    [Fact]
     public async Task OneFailingMessageDoesNotStopTheRestOfTheBatch()
     {
         var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -95,14 +146,14 @@ public sealed class EmailOutboxDispatchServiceTests
         var failing = PendingMessage(1, userA);
         var healthy = PendingMessage(2, userB);
         var outbox = new MemoryEmailOutbox(failing, healthy);
-        var sender = new FakeEmailSender { ShouldFail = email => email == "a@example.com" };
-        var service = new EmailOutboxDispatchService(outbox, sender, EmptyConfig(), NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
+        var publisher = new FakeMessagePublisher { ShouldFail = m => EmailOf(m) == "a@example.com" };
+        var service = new EmailOutboxDispatchService(outbox, publisher, NullLogger<EmailOutboxDispatchService>.Instance, fakeTime);
 
         await service.ProcessPendingAsync(CancellationToken.None);
 
         Assert.Equal("Pending", failing.Status);
         Assert.Equal(1, failing.Attempts);
-        Assert.Equal("Sent", healthy.Status);
-        Assert.Contains("b@example.com", sender.SentTo);
+        Assert.Equal("Published", healthy.Status);
+        Assert.Contains(publisher.Published, m => EmailOf(m) == "b@example.com");
     }
 }

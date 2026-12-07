@@ -5,6 +5,7 @@ using FMS.BusinessLogic.Services.Auth;
 using FMS.BusinessLogic.Services.Category;
 using FMS.BusinessLogic.Services.Dashboard;
 using FMS.BusinessLogic.Services.Email;
+using FMS.BusinessLogic.Services.Messaging;
 using FMS.BusinessLogic.Services.Notifications;
 using FMS.BusinessLogic.Services.PasswordReset;
 using FMS.BusinessLogic.Services.Phases;
@@ -87,21 +88,12 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IPasswordResetTokenGenerator, PasswordResetTokenGenerator>();
 
-// Email:UseSmtp (not the environment) decides this, so a developer can opt into
-// sending through a real mailbox locally without it silently flipping back off
-// outside Development. Its settings are validated at startup, not on first send.
-if (builder.Configuration.GetValue<bool>("Email:UseSmtp"))
-{
-    builder.Services.AddOptions<SmtpOptions>()
-        .Bind(builder.Configuration.GetSection("Smtp"))
-        .ValidateDataAnnotations()
-        .ValidateOnStart();
-    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
-}
-else
-{
-    builder.Services.AddScoped<IEmailSender, LoggingEmailSender>();
-}
+// Sending the actual email is FMS.Notifications' job now (see RabbitMqMessagePublisher);
+// the API only ever publishes a message, so it no longer needs IEmailSender/Smtp.
+
+builder.Services.AddOptions<RabbitMqOptions>()
+    .Bind(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+builder.Services.AddSingleton<IMessagePublisher, RabbitMqMessagePublisher>();
 
 builder.Services.AddScoped<IEmailOutboxDispatchService, EmailOutboxDispatchService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();

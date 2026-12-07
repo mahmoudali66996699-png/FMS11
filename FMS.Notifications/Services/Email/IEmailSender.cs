@@ -1,4 +1,4 @@
-namespace FMS.BusinessLogic.Services.Email;
+namespace FMS.Notifications.Services.Email;
 
 public interface IEmailSender
 {
