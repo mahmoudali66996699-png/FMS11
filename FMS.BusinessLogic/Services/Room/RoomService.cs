@@ -45,8 +45,10 @@ namespace FMS.BusinessLogic.Services.Rooms
                                 {
                                     Id = r.room_id!.Value,
                                     Name = r.room_name!,
+                                    QrCodeToken = r.qr_code_token,
                                     PhaseType = r.phase_type,
-                                    PhaseEndsAt = AsUtc(r.PhaseEndsAt)
+                                    PhaseEndsAt = AsUtc(r.PhaseEndsAt),
+                                    HasIncompleteTasks = r.HasIncompleteTasks
                                 }).ToList()
                         }).ToList()
                 })
@@ -167,6 +169,76 @@ namespace FMS.BusinessLogic.Services.Rooms
                 _logger.LogError(ex, "Failed to delete room {RoomId}.", id);
                 return Result<string>.Fail("Failed to delete the room.", ErrorType.Unexpected);
             }
+        }
+
+        public async Task<Result<RoomResponseDto>> CopyRoomAsync(int id)
+        {
+            var source = await _roomRepository.GetTrackedRoomWithPhasesAsync(id);
+
+            if (source == null)
+                return Result<RoomResponseDto>.Fail("Room not found.", ErrorType.NotFound);
+
+            var newName = await NextCopyNameAsync(source.FloorId, source.Name);
+
+            var room = new DataAccess.Models.Room
+            {
+                Name = newName,
+                FloorId = source.FloorId,
+                CategoryId = source.CategoryId,
+                QrCodeToken = Guid.NewGuid().ToString("N")
+            };
+
+            var phases = source.Phases
+                .Select(p => new DataAccess.Models.Phase
+                {
+                    Name = p.Name,
+                    PhaseType = p.PhaseType,
+                    DurationDays = p.DurationDays,
+                    DurationMinutes = p.DurationMinutes,
+                    DisplayOrder = p.DisplayOrder
+                })
+                .ToList();
+
+            var sourceTasks = await _roomRepository.GetActiveTaskColumnsAsync(id);
+
+            var taskColumns = sourceTasks
+                .Select(t => new DataAccess.Models.RoomTaskColumn
+                {
+                    Description = t.Description,
+                    DisplayOrder = t.DisplayOrder,
+                    IsActive = true,
+                    ShowStatus = t.ShowStatus,
+                    ShowNote = t.ShowNote,
+                    ShowCompleted = t.ShowCompleted,
+                    ShowExecutor = t.ShowExecutor
+                })
+                .ToList();
+
+            try
+            {
+                var created = await _roomRepository.CreateRoomCopyAsync(room, phases, taskColumns);
+
+                return Result<RoomResponseDto>.Ok(MapToResponse(created), "Room copied successfully.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to copy room {RoomId}.", id);
+                return Result<RoomResponseDto>.Fail("Failed to copy the room.", ErrorType.Unexpected);
+            }
+        }
+
+        private async Task<string> NextCopyNameAsync(int floorId, string sourceName)
+        {
+            var candidate = $"{sourceName} (Copy)";
+            var attempt = 1;
+
+            while (await _roomRepository.RoomExistsAsync(floorId, candidate))
+            {
+                attempt++;
+                candidate = $"{sourceName} (Copy {attempt})";
+            }
+
+            return candidate;
         }
 
         private static RoomResponseDto MapToResponse(DataAccess.Models.Room room) => new()

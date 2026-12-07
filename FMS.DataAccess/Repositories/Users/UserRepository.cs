@@ -25,7 +25,8 @@ public class UserRepository : GenericRepository<User>, IUserRepository
         await _dbSet
             .AsNoTracking()
             .Include(u => u.Profile)
-            .Where(u => !u.IsApproved)
+            // An admin only reviews people whose email address has been confirmed as theirs.
+            .Where(u => !u.IsApproved && u.EmailVerified)
             .OrderBy(u => u.CreatedAt)
             .ToListAsync();
 }

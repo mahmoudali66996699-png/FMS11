@@ -7,6 +7,7 @@ using FMS.BusinessLogic.Services.Users;
 using FMS.Controllers;
 using FMS.DataAccess.Models;
 using FMS.DataAccess.Repositories.EmailOutbox;
+using FMS.DataAccess.Repositories.EmailVerificationTokens;
 using FMS.DataAccess.Repositories.PasswordResetTokens;
 using FMS.DataAccess.Repositories.Users;
 using Microsoft.AspNetCore.Authorization;
@@ -53,6 +54,18 @@ public sealed class AccountSecurityTests
         public Task<PasswordResetToken?> TryClaimAsync(byte[] tokenHash) => Task.FromResult<PasswordResetToken?>(null);
     }
 
+    private sealed class NoEmailVerificationTokens : IEmailVerificationTokenRepository
+    {
+        public Task<EmailVerificationToken?> GetByIdAsync(int id) => Task.FromResult<EmailVerificationToken?>(null);
+        public Task<IEnumerable<EmailVerificationToken>> GetAllAsync() => Task.FromResult<IEnumerable<EmailVerificationToken>>(Array.Empty<EmailVerificationToken>());
+        public Task AddAsync(EmailVerificationToken entity) => Task.CompletedTask;
+        public void Update(EmailVerificationToken entity) { }
+        public void Delete(EmailVerificationToken entity) { }
+        public Task SaveChangesAsync() => Task.CompletedTask;
+        public Task InvalidateActiveTokensForUserAsync(int userId) => Task.CompletedTask;
+        public Task<EmailVerificationToken?> TryClaimAsync(byte[] tokenHash) => Task.FromResult<EmailVerificationToken?>(null);
+    }
+
     private sealed class NoEmailOutbox : IEmailOutboxRepository
     {
         public Task<EmailOutbox?> GetByIdAsync(int id) => Task.FromResult<EmailOutbox?>(null);
@@ -65,7 +78,7 @@ public sealed class AccountSecurityTests
     }
 
     private static AuthService CreateAuthService(MemoryUsers users) =>
-        new(users, new NoTokens(), new NoPasswordResetTokens(), new NoEmailOutbox(), new PasswordResetTokenGenerator(), TimeProvider.System);
+        new(users, new NoTokens(), new NoPasswordResetTokens(), new NoEmailVerificationTokens(), new NoEmailOutbox(), new PasswordResetTokenGenerator(), TimeProvider.System);
 
     [Fact]
     public async Task SelfRegistrationAlwaysCreatesAPendingPlainUser()
@@ -80,6 +93,7 @@ public sealed class AccountSecurityTests
         Assert.Equal("User", created.Role);
         Assert.False(created.IsApproved);
         Assert.False(created.IsActive);
+        Assert.False(created.EmailVerified);
     }
 
     [Fact]
@@ -114,7 +128,7 @@ public sealed class AccountSecurityTests
             .Select(m => m.Name)
             .OrderBy(n => n)
             .ToArray();
-        Assert.Equal(new[] { "ForgotPassword", "Login", "Register", "ResetPassword" }, authActions);
+        Assert.Equal(new[] { "ForgotPassword", "Login", "Register", "ResendVerification", "ResetPassword", "VerifyEmail" }, authActions);
 
         var authorize = typeof(UsersController).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(authorize);

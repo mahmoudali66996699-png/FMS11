@@ -22,6 +22,8 @@ public partial class FmsContext : DbContext
 
     public virtual DbSet<EmailOutbox> EmailOutboxes { get; set; }
 
+    public virtual DbSet<EmailVerificationToken> EmailVerificationTokens { get; set; }
+
     public virtual DbSet<Floor> Floors { get; set; }
 
     public virtual DbSet<NotificationEvent> NotificationEvents { get; set; }
@@ -162,6 +164,36 @@ public partial class FmsContext : DbContext
                 .HasForeignKey(d => d.RecipientUserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_EO_User");
+        });
+
+        modelBuilder.Entity<EmailVerificationToken>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK_EVT");
+
+            entity.HasIndex(e => e.TokenHash, "UQ_EVT_TokenHash").IsUnique();
+
+            entity.HasIndex(e => e.UserId, "IX_EVT_UserId");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id");
+            entity.Property(e => e.TokenHash)
+                .HasMaxLength(32)
+                .IsFixedLength()
+                .HasColumnName("token_hash");
+            entity.Property(e => e.ExpiresAt)
+                .HasPrecision(0)
+                .HasColumnName("expires_at");
+            entity.Property(e => e.UsedAt)
+                .HasPrecision(0)
+                .HasColumnName("used_at");
+            entity.Property(e => e.CreatedAt)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(sysutcdatetime())")
+                .HasColumnName("created_at");
+
+            entity.HasOne(d => d.User).WithMany(p => p.EmailVerificationTokens)
+                .HasForeignKey(d => d.UserId)
+                .HasConstraintName("FK_EVT_User");
         });
 
         modelBuilder.Entity<Floor>(entity =>
@@ -549,6 +581,9 @@ public partial class FmsContext : DbContext
             entity.Property(e => e.IsActive)
                 .HasDefaultValue(true)
                 .HasColumnName("is_active");
+            entity.Property(e => e.EmailVerified)
+                .HasDefaultValue(false)
+                .HasColumnName("email_verified");
             entity.Property(e => e.IsApproved).HasColumnName("is_approved");
             entity.Property(e => e.LastLoginAt)
                 .HasPrecision(0)

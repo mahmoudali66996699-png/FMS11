@@ -11,5 +11,10 @@ namespace FMS.DataAccess.Repositories.Rooms
         Task<bool> FloorExistsAsync(int floorId);
         Task<Room> CreateRoomWithPhasesAsync(Room room, List<Phase> phases);
         Task DeleteRoomWithRelatedDataAsync(Room room);
+        Task<Room?> GetByQrTokenWithFloorAsync(string qrCodeToken);
+        Task<Room?> GetByIdWithFloorAsync(int roomId);
+        Task<RoomPhaseSummary?> GetPhaseSummaryAsync(int roomId);
+        Task<List<RoomTaskColumn>> GetActiveTaskColumnsAsync(int roomId);
+        Task<Room> CreateRoomCopyAsync(Room room, List<Phase> phases, List<RoomTaskColumn> taskColumns);
     }
 }

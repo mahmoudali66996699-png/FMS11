@@ -11,5 +11,6 @@ namespace FMS.BusinessLogic.Services.Rooms
         Task<Result<RoomResponseDto>> CreateRoomAsync(CreateRoomDto dto);
         Task<Result<RoomResponseDto>> UpdateRoomAsync(int id, UpdateRoomDto dto);
         Task<Result<string>> DeleteRoomAsync(int id);
+        Task<Result<RoomResponseDto>> CopyRoomAsync(int id);
     }
 }

@@ -4,13 +4,16 @@
 
 The original task brief assumes `AuthController`/`UsersController` already expose a
 vulnerable, anonymous `reset-password` endpoint (`Email` + `NewPassword`, no token)
-and a `check-email` endpoint that leaks which emails are registered. Neither exists
-in this codebase: the only password-reset path before this change was
-`POST /api/users/{id}/reset-password`, gated by `[Authorize(Roles = "Admin")]`, and
-`AccountSecurityTests.ThereIsNoAnonymousPasswordResetEndpointAndUserManagementStaysAdminOnly`
-asserted exactly that. So this work is a new feature built on a clean baseline, not
-a fix for a live exploit — the PR description reflects that honestly instead of
-describing an attack that was never possible here.
+and a `check-email` endpoint that leaks which emails are registered. The
+`reset-password` (no-token) endpoint never existed in this codebase: the only
+password-reset path before this change was `POST /api/users/{id}/reset-password`,
+gated by `[Authorize(Roles = "Admin")]`. `check-email`, however, did exist — it was
+the old lookup endpoint behind `ForgotPassword`, removed in commit `669ce1f` as part
+of this same change and replaced by `forgot-password`, which always returns the
+same response regardless of whether the email is registered. So this work is partly
+a new feature (the token-based reset flow, built on a clean baseline) and partly a
+fix for a real enumeration issue (`check-email`), not a fix for a live exploit on
+`reset-password` — the PR description reflects both honestly.
 
 ## Design question: what happens to JWTs issued before a password change?
 
