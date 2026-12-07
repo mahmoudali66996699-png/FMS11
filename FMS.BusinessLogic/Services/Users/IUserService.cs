@@ -13,4 +13,5 @@ public interface IUserService
     Task<Result<UserDto>> RejectAsync(int id);
     Task<Result<UserDto>> ActivateAsync(int id);
     Task<Result<UserDto>> DeactivateAsync(int id);
+    Task<Result<UserDto>> ResetPasswordAsync(int id, AdminResetPasswordDto dto);
 }

@@ -34,6 +34,11 @@ public class PasswordResetTokenRepository : GenericRepository<PasswordResetToken
             WHERE prt.token_hash = {0} AND prt.used_at IS NULL;
             """;
 
-        return await _dbSet.FromSqlRaw(sql, tokenHash).FirstOrDefaultAsync();
+        // FirstOrDefaultAsync would make EF try to compose a TOP(1) onto this raw
+        // SQL, which fails the same way Include did for the outbox claim: an
+        // UPDATE ... OUTPUT statement isn't "composable". The SQL already limits
+        // itself to one row, so a plain list read (0 or 1 rows) is enough.
+        var claimed = await _dbSet.FromSqlRaw(sql, tokenHash).ToListAsync();
+        return claimed.FirstOrDefault();
     }
 }

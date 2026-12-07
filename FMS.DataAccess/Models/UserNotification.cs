@@ -15,6 +15,8 @@ public partial class UserNotification
 
     public DateTime? ReadAt { get; set; }
 
+    public DateTime DispatchAt { get; set; }
+
     public virtual NotificationEvent NotificationEvent { get; set; } = null!;
 
     public virtual User User { get; set; } = null!;

@@ -47,6 +47,10 @@ public class UserService : IUserService
         if (user.IsApproved && user.IsActive)
             return Result<UserDto>.Fail("User is already approved");
 
+        // Approval vouches for a real person; that starts with a confirmed email address.
+        if (!user.EmailVerified)
+            return Result<UserDto>.Fail("The user's email address has not been verified yet");
+
         try
         {
             user.IsApproved = true;
@@ -170,6 +174,7 @@ public class UserService : IUserService
         Role = user.Role,
         IsActive = user.IsActive,
         IsApproved = user.IsApproved,
+        EmailVerified = user.EmailVerified,
         CreatedAt = user.CreatedAt,
         LastLoginAt = user.LastLoginAt,
         FullName = user.Profile?.FullName,

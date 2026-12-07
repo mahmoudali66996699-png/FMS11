@@ -7,6 +7,7 @@ using FMS.BusinessLogic.Services.Auth;
 using FMS.BusinessLogic.Services.PasswordReset;
 using FMS.DataAccess.Models;
 using FMS.DataAccess.Repositories.EmailOutbox;
+using FMS.DataAccess.Repositories.EmailVerificationTokens;
 using FMS.DataAccess.Repositories.PasswordResetTokens;
 using FMS.DataAccess.Repositories.Users;
 using Microsoft.Extensions.Time.Testing;
@@ -88,9 +89,21 @@ public sealed class PasswordResetFlowTests
             Task.FromResult(Messages.Where(m => m.Status == "Pending").Take(batchSize).ToList());
     }
 
+    private sealed class NoEmailVerificationTokens : IEmailVerificationTokenRepository
+    {
+        public Task<EmailVerificationToken?> GetByIdAsync(int id) => Task.FromResult<EmailVerificationToken?>(null);
+        public Task<IEnumerable<EmailVerificationToken>> GetAllAsync() => Task.FromResult<IEnumerable<EmailVerificationToken>>(Array.Empty<EmailVerificationToken>());
+        public Task AddAsync(EmailVerificationToken entity) => Task.CompletedTask;
+        public void Update(EmailVerificationToken entity) { }
+        public void Delete(EmailVerificationToken entity) { }
+        public Task SaveChangesAsync() => Task.CompletedTask;
+        public Task InvalidateActiveTokensForUserAsync(int userId) => Task.CompletedTask;
+        public Task<EmailVerificationToken?> TryClaimAsync(byte[] tokenHash) => Task.FromResult<EmailVerificationToken?>(null);
+    }
+
     private static AuthService CreateAuthService(
         MemoryUsers users, MemoryPasswordResetTokens tokens, MemoryEmailOutbox outbox, TimeProvider? timeProvider = null) =>
-        new(users, new NoTokens(), tokens, outbox, new PasswordResetTokenGenerator(), timeProvider ?? TimeProvider.System);
+        new(users, new NoTokens(), tokens, new NoEmailVerificationTokens(), outbox, new PasswordResetTokenGenerator(), timeProvider ?? TimeProvider.System);
 
     private static string ExtractRawToken(EmailOutbox message) =>
         JsonDocument.Parse(message.Payload!).RootElement.GetProperty("token").GetString()!;

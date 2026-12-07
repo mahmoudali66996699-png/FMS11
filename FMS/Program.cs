@@ -109,18 +109,8 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IScanService, ScanService>();
 builder.Services.AddScoped<IViewerService, ViewerService>();
 
-// CORS - allowed frontend origins come from configuration (Cors:AllowedOrigins), localhost by default for development.
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
-if (allowedOrigins is not { Length: > 0 })
-    allowedOrigins = new[] { "http://localhost:5173", "http://localhost:5174" };
-
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowFrontend", policy =>
-        policy.WithOrigins(allowedOrigins)
-              .AllowAnyHeader()
-              .AllowAnyMethod());
-});
+// CORS now lives in FMS.Gateway: the browser only ever talks to the Gateway,
+// which is the one process that needs to allow cross-origin requests.
 
 // Brute-force protection for the anonymous auth endpoints (login / register), per client IP.
 builder.Services.AddRateLimiter(options =>
@@ -283,8 +273,6 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// CORS must come before UseAuthentication and UseAuthorization
-app.UseCors("AllowFrontend");
 app.UseRateLimiter();
 
 // Serve only uploaded profile images; the rest of wwwroot remains private.

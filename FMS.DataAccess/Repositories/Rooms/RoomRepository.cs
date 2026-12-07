@@ -94,5 +94,95 @@ namespace FMS.DataAccess.Repositories.Rooms
                 throw;
             }
         }
+
+        public Task<Room?> GetByQrTokenWithFloorAsync(string qrCodeToken)
+        {
+            return _context.Rooms
+                .AsNoTracking()
+                .Include(r => r.Floor)
+                .FirstOrDefaultAsync(r => r.QrCodeToken == qrCodeToken);
+        }
+
+        public Task<Room?> GetByIdWithFloorAsync(int roomId)
+        {
+            return _context.Rooms
+                .AsNoTracking()
+                .Include(r => r.Floor)
+                .FirstOrDefaultAsync(r => r.Id == roomId);
+        }
+
+        public Task<RoomPhaseSummary?> GetPhaseSummaryAsync(int roomId)
+        {
+            return _context.RoomPhaseStates
+                .AsNoTracking()
+                .Where(s => s.RoomId == roomId)
+                .Select(s => new RoomPhaseSummary
+                {
+                    PhaseName = s.PhaseRun != null ? s.PhaseRun.PhaseNameSnapshot : null,
+                    PhaseType = s.PhaseRun != null ? s.PhaseRun.PhaseTypeSnapshot : null,
+                    PhaseEndsAt = s.PhaseEndsAt
+                })
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<List<RoomTaskColumn>> GetActiveTaskColumnsAsync(int roomId)
+        {
+            return await _context.RoomTaskColumns
+                .Where(t => t.RoomId == roomId && t.IsActive)
+                .ToListAsync();
+        }
+
+        public async Task<Room> CreateRoomCopyAsync(Room room, List<Phase> phases, List<RoomTaskColumn> taskColumns)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                await AddAsync(room);
+                await SaveChangesAsync();
+
+                foreach (var phase in phases)
+                    phase.RoomId = room.Id;
+
+                await _context.Phases.AddRangeAsync(phases);
+                await SaveChangesAsync();
+
+                await _context.Database.ExecuteSqlRawAsync(
+                    "EXEC usp_BootstrapRoom @p0", room.Id);
+
+                var currentPhaseRunId = await _context.RoomPhaseStates
+                    .Where(s => s.RoomId == room.Id)
+                    .Select(s => s.CurrentPhaseRunId)
+                    .FirstOrDefaultAsync();
+
+                foreach (var column in taskColumns)
+                    column.RoomId = room.Id;
+
+                await _context.RoomTaskColumns.AddRangeAsync(taskColumns);
+                await SaveChangesAsync();
+
+                if (currentPhaseRunId.HasValue)
+                {
+                    var instances = taskColumns
+                        .Select(column => new TaskInstance
+                        {
+                            RoomTaskColumnId = column.Id,
+                            PhaseRunId = currentPhaseRunId.Value,
+                            Status = "Pending"
+                        })
+                        .ToList();
+
+                    await _context.TaskInstances.AddRangeAsync(instances);
+                    await SaveChangesAsync();
+                }
+
+                await transaction.CommitAsync();
+                return room;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
     }
 }

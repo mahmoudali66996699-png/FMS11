@@ -4,13 +4,16 @@
 
 The original task brief assumes `AuthController`/`UsersController` already expose a
 vulnerable, anonymous `reset-password` endpoint (`Email` + `NewPassword`, no token)
-and a `check-email` endpoint that leaks which emails are registered. Neither exists
-in this codebase: the only password-reset path before this change was
-`POST /api/users/{id}/reset-password`, gated by `[Authorize(Roles = "Admin")]`, and
-`AccountSecurityTests.ThereIsNoAnonymousPasswordResetEndpointAndUserManagementStaysAdminOnly`
-asserted exactly that. So this work is a new feature built on a clean baseline, not
-a fix for a live exploit — the PR description reflects that honestly instead of
-describing an attack that was never possible here.
+and a `check-email` endpoint that leaks which emails are registered. The
+`reset-password` (no-token) endpoint never existed in this codebase: the only
+password-reset path before this change was `POST /api/users/{id}/reset-password`,
+gated by `[Authorize(Roles = "Admin")]`. `check-email`, however, did exist — it was
+the old lookup endpoint behind `ForgotPassword`, removed in commit `669ce1f` as part
+of this same change and replaced by `forgot-password`, which always returns the
+same response regardless of whether the email is registered. So this work is partly
+a new feature (the token-based reset flow, built on a clean baseline) and partly a
+fix for a real enumeration issue (`check-email`), not a fix for a live exploit on
+`reset-password` — the PR description reflects both honestly.
 
 ## Design question: what happens to JWTs issued before a password change?
 
@@ -95,3 +98,57 @@ race is safe under true parallelism — was not built. It's explicitly marked
 optional in the task, and the in-memory fakes used for the required tests don't
 exercise real database locking, so that guarantee currently rests on SQL Server's
 documented row-locking behavior for `UPDATE`, not on a test.
+
+# NOTES: API Gateway (YARP)
+
+## Layout
+
+The browser talks only to `FMS.Gateway` (`http://localhost:5200`). All routing is in
+`FMS.Gateway/appsettings.json` (`ReverseProxy` section), none in code:
+
+| Incoming path | Goes to | Notes |
+|---|---|---|
+| `/api/auth/*` | FMS API (`:5290`) | rate limit policy `auth` |
+| `/api/*` | FMS API | |
+| `/hubs/*` | FMS API | YARP proxies WebSocket upgrades automatically |
+| `/notifications/health` | FMS.Notifications (`:5295`) `/health` | prefix `/notifications` stripped |
+
+`FMS.Notifications` used to be a pure Worker Service with no HTTP at all. It is now a
+Web SDK project (same consumer hosted service) so it can expose `/health`.
+
+Correlation ID: the Gateway reuses `X-Correlation-ID` if the caller sent one, otherwise
+generates a GUID, forwards it to the service and returns it on the response.
+
+CORS moved from the API to the Gateway (`Cors:AllowedOrigins` in the Gateway's
+appsettings); the API no longer has a CORS policy.
+
+## Rate limiting: Gateway vs. inside the API
+
+- **At the Gateway** the limit is enforced once, at the single entry point, before the
+  request costs the API anything (no controller, no DB, no JWT work). It protects every
+  service behind it the same way, and a new service gets the same protection by adding a
+  route, not code. Limits are config/ops concerns, changeable without redeploying the API.
+- **Inside the API** the limit sits next to the business logic: it can use what only the
+  API knows (the authenticated user, the account being attacked, e.g. "5 failed logins for
+  this email"), and it still protects the API when someone bypasses the Gateway.
+- Behind a gateway the API sees the Gateway's IP, not the client's, so a per-IP limit in
+  the API would throttle everybody together; the Gateway sees the real client IP. (Behind
+  a further load balancer/proxy, forwarded-headers handling would be needed.)
+- Limits are in-memory per Gateway instance; several instances would need a shared store.
+- The API's own `auth` / `scan` policies were left in place as a second layer.
+
+## Can someone still reach the API directly, bypassing the Gateway?
+
+**Yes.** The API still listens on `:5290` and accepts any request. Anyone who can reach
+that port skips the Gateway's rate limit (unlimited password guessing against
+`/api/auth/login`), the Correlation ID, and any other edge policy added later. The API's
+own per-IP limiter is the only thing left in that case.
+
+Proposed fixes (not implemented):
+1. **Network isolation (preferred):** bind the API to localhost / a private network or
+   docker network and publish only the Gateway's port, so the API is unreachable from
+   outside.
+2. **Shared secret header:** the Gateway adds a secret header (YARP request transform);
+   the API rejects requests without it via middleware. Works when the network cannot be
+   locked down, but the secret must be stored and rotated.
+3. **mTLS** between Gateway and API.

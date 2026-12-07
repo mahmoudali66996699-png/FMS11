@@ -58,3 +58,4 @@ D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Debug\net10.0\FMS.BusinessLogic.
 D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Debug\net10.0\refint\FMS.BusinessLogic.dll
 D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Debug\net10.0\FMS.BusinessLogic.pdb
 D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Debug\net10.0\ref\FMS.BusinessLogic.dll
+D:\FMS_Project\Bakend\FMS\FMS.BusinessLogic\obj\Debug\net10.0\FMS.BusinessLogic.sourcelink.json

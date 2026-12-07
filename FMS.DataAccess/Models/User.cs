@@ -23,6 +23,9 @@ public partial class User
 
     public bool IsApproved { get; set; }
 
+    // True once the user has opened the link emailed to this address, proving they own it.
+    public bool EmailVerified { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime? LastLoginAt { get; set; }
@@ -30,6 +33,8 @@ public partial class User
     public virtual ICollection<ArchiveTaskSnapshot> ArchiveTaskSnapshots { get; set; } = new List<ArchiveTaskSnapshot>();
 
     public virtual ICollection<EmailOutbox> EmailOutboxes { get; set; } = new List<EmailOutbox>();
+
+    public virtual ICollection<EmailVerificationToken> EmailVerificationTokens { get; set; } = new List<EmailVerificationToken>();
 
     public virtual ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
 
