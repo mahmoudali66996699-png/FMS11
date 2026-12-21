@@ -7,7 +7,7 @@ services:
       - "15672:15672"
     environment:
       RABBITMQ_DEFAULT_USER: fms_user
-      RABBITMQ_DEFAULT_PASS: change_me_locally
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?set RABBITMQ_PASS in .env}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
 
