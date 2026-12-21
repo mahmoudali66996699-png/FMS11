@@ -15,8 +15,6 @@ namespace FMS.Notifications;
 // out, so a crash or a restart never silently drops one.
 public class NotificationConsumerService : BackgroundService
 {
-    private const int MaxAttempts = 3;
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -100,43 +98,75 @@ public class NotificationConsumerService : BackgroundService
             return;
         }
 
-        if (await TrySendWithRetriesAsync(message, stoppingToken))
+        // One attempt only. The consumer never waits: on failure the message is parked in a
+        // retry queue and the consumer immediately moves on to the next message.
+        try
         {
-            await _processedMessages.TryMarkProcessedAsync(message.MessageId, stoppingToken);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, stoppingToken);
+            var (toEmail, subject, body) = _composer.Compose(message);
+            await _emailSender.SendAsync(toEmail, subject, body, stoppingToken);
         }
-        else
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError("MessageId {MessageId} failed after {MaxAttempts} attempts; moving to the dead letter queue.", message.MessageId, MaxAttempts);
-            await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+            await HandleFailureAsync(channel, delivery, message, ex, stoppingToken);
+            return;
         }
+
+        await _processedMessages.TryMarkProcessedAsync(message.MessageId, stoppingToken);
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, stoppingToken);
     }
 
-    private async Task<bool> TrySendWithRetriesAsync(INotificationMessage message, CancellationToken cancellationToken)
+    private async Task HandleFailureAsync(
+        IChannel channel, BasicDeliverEventArgs delivery, INotificationMessage message, Exception error, CancellationToken ct)
     {
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        var retryCount = GetRetryCount(delivery);
+        var nextQueue = RetryPolicy.NextQueue(retryCount);
+
+        if (nextQueue is null)
         {
-            try
-            {
-                var (toEmail, subject, body) = _composer.Compose(message);
-                await _emailSender.SendAsync(toEmail, subject, body, cancellationToken);
-                return true;
-            }
-            catch (Exception ex) when (attempt < MaxAttempts)
-            {
-                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt - 1) * 2); // 2s, 4s, ...
-                _logger.LogWarning(ex, "Send attempt {Attempt}/{MaxAttempts} failed for MessageId {MessageId}; retrying in {Delay}.",
-                    attempt, MaxAttempts, message.MessageId, delay);
-                await Task.Delay(delay, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Send attempt {Attempt}/{MaxAttempts} failed for MessageId {MessageId}; giving up.",
-                    attempt, MaxAttempts, message.MessageId);
-            }
+            _logger.LogError(error, "MessageId {MessageId} failed {Attempts} times (1 attempt + {Retries} retries); moving to the dead letter queue.",
+                message.MessageId, retryCount + 1, retryCount);
+            await channel.BasicNackAsync(delivery.DeliveryTag, multiple: false, requeue: false, ct);
+            return;
         }
 
-        return false;
+        _logger.LogWarning(error, "Attempt {Attempt} failed for MessageId {MessageId}; parking it in '{RetryQueue}'.",
+            retryCount + 1, message.MessageId, nextQueue);
+
+        var properties = new BasicProperties
+        {
+            Type = delivery.BasicProperties.Type,
+            MessageId = delivery.BasicProperties.MessageId,
+            ContentType = delivery.BasicProperties.ContentType,
+            Persistent = true,
+            Headers = new Dictionary<string, object?> { [RabbitMqTopology.RetryCountHeader] = retryCount + 1 }
+        };
+
+        // Publish first, ack second: a crash in between duplicates the message (the
+        // processed-messages table absorbs that) instead of losing it.
+        await channel.BasicPublishAsync(
+            exchange: string.Empty,
+            routingKey: nextQueue,
+            mandatory: false,
+            basicProperties: properties,
+            body: delivery.Body,
+            cancellationToken: ct);
+        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, ct);
+    }
+
+    internal static int GetRetryCount(BasicDeliverEventArgs delivery)
+    {
+        var headers = delivery.BasicProperties.Headers;
+        if (headers is null || !headers.TryGetValue(RabbitMqTopology.RetryCountHeader, out var value) || value is null)
+            return 0;
+
+        return value switch
+        {
+            int i => i,
+            long l => (int)l,
+            byte b => b,
+            short s => s,
+            _ => 0
+        };
     }
 
     private static INotificationMessage Deserialize(BasicDeliverEventArgs delivery)
@@ -186,6 +216,25 @@ public class NotificationConsumerService : BackgroundService
             autoDelete: false,
             arguments: queueArgs,
             cancellationToken: cancellationToken);
+
+        // Retry queues: no consumer. When a message's time in the queue (x-message-ttl) is
+        // up, RabbitMQ dead-letters it to the main exchange with the "email" routing key,
+        // which puts it back on the main queue for another attempt.
+        foreach (var (retryQueue, ttlMs) in RetryPolicy.Steps)
+        {
+            await channel.QueueDeclareAsync(
+                queue: retryQueue,
+                durable: true,
+                exclusive: false,
+                autoDelete: false,
+                arguments: new Dictionary<string, object?>
+                {
+                    ["x-message-ttl"] = ttlMs,
+                    ["x-dead-letter-exchange"] = RabbitMqTopology.ExchangeName,
+                    ["x-dead-letter-routing-key"] = RabbitMqTopology.EmailRoutingKey
+                },
+                cancellationToken: cancellationToken);
+        }
 
         await channel.QueueBindAsync(
             queue: RabbitMqTopology.EmailQueueName,

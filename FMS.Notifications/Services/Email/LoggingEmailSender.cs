@@ -13,6 +13,10 @@ public class LoggingEmailSender : IEmailSender
 
     public Task SendAsync(string toEmail, string subject, string body, CancellationToken cancellationToken = default)
     {
+        // Test hook for the retry queue: addresses ending in @fail.test always fail.
+        if (toEmail.EndsWith("@fail.test", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Simulated send failure for {toEmail}.");
+
         _logger.LogInformation(
             "[DEV EMAIL] To: {ToEmail} | Subject: {Subject}{NewLine}{Body}",
             toEmail, subject, Environment.NewLine, body);
