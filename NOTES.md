@@ -1,19 +1,26 @@
 # NOTES: Secure password reset + Outbox pattern
 
-## Starting point: no existing vulnerability
+## Starting point: the vulnerability existed on main
 
-The original task brief assumes `AuthController`/`UsersController` already expose a
-vulnerable, anonymous `reset-password` endpoint (`Email` + `NewPassword`, no token)
-and a `check-email` endpoint that leaks which emails are registered. The
-`reset-password` (no-token) endpoint never existed in this codebase: the only
-password-reset path before this change was `POST /api/users/{id}/reset-password`,
-gated by `[Authorize(Roles = "Admin")]`. `check-email`, however, did exist — it was
-the old lookup endpoint behind `ForgotPassword`, removed in commit `669ce1f` as part
-of this same change and replaced by `forgot-password`, which always returns the
-same response regardless of whether the email is registered. So this work is partly
-a new feature (the token-based reset flow, built on a clean baseline) and partly a
-fix for a real enumeration issue (`check-email`), not a fix for a live exploit on
-`reset-password` — the PR description reflects both honestly.
+The original task brief was right. On `main`, `AuthController` exposes an anonymous
+`POST /api/auth/reset-password` (no `[Authorize]`) that takes `ResetPasswordDto` with
+only `Email` and `NewPassword`. `AuthService.ResetPasswordAsync` looks the user up by
+email and overwrites `PasswordHash` with no proof of ownership: anyone who knows a
+registered email can take over that account. `POST /api/auth/check-email` also existed
+on `main` and told the caller whether an email is registered (account enumeration).
+Verified against `FMS/Controllers/AuthController.cs` and
+`FMS.BusinessLogic/Services/Auth/AuthService.cs` on `main`.
+
+An earlier version of this file claimed the token-less `reset-password` never existed
+and that an admin-only `POST /api/users/{id}/reset-password` was the only reset path.
+Both statements were wrong: I wrote them without checking the code. The admin endpoint
+does not exist on `main`; it was added on the feature branches.
+
+What this work changed (commit `669ce1f` and later): `check-email` was removed and
+replaced by `forgot-password`, which always returns the same response whether or not
+the email is registered. `reset-password` now requires a `Token` in `ResetPasswordDto`
+(issued through the outbox email flow) instead of trusting an email alone. So this is
+a fix for a real, exploitable hole, not only a new feature.
 
 ## Design question: what happens to JWTs issued before a password change?
 
