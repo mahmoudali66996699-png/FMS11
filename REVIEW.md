@@ -32,7 +32,13 @@
 
 كل ما الـ Consumer عالق أو واقف بعد محاولة فاشلة، كل الـ Queue اللي وراها واقفة.
 
-الحل: إحنا قاعدين نقرأ بالـ Retry Queue. الحل راح يكون باستخدام Retry Queue، إني بفصل هون وبخلي الـ Message لما تفشل تروح على جزء معين هو الـ Retry Queue. لما أحلها وأفهمها وأطبقها، بزودك بالحل.
+الحل (طُبّق على فرع `feature/retry-queue`): شلت الـ Task.Delay والـ loop من الـ Consumer. هلأ الـ Consumer بيعمل محاولة وحدة بس. لو فشلت، بينشر نسخة من الـ Message على Retry Queue وبيعمل Ack للأصلية، وبيروح فوراً على الـ Message اللي بعدها، فما بتتأخر الباقي.
+
+الـ Retry Queue ما حدا بيقرأ منها. إلها `x-message-ttl`، ولما يخلص الوقت الـ RabbitMQ بيرجّع الـ Message لحاله للـ Queue الرئيسية (عن طريق `x-dead-letter-exchange`). عندي 3 طوابير: `retry.10s` و `retry.30s` و `retry.90s`، يعني Exponential Backoff.
+
+عدّاد المحاولات بكتبه بالـ Header تبع الـ Message نفسها (`x-retry-count`) مش بمتغير بالذاكرة، عشان لو الخدمة وقفت ورجعت ما يضيع. المجموع 4 محاولات (الأولى + 3 إعادات)، وبعدها الـ Message بتروح على الـ DLQ.
+
+ترتيب الخطوات عند الفشل: بنشر على الـ Retry Queue أولاً وبعدين Ack. لو وقفت الخدمة بينهم بتتكرر الـ Message (والـ ProcessedNotificationMessages بتمسك التكرار) بدل ما تضيع.
 
 ## 5. Gateway نقطة فشل وحيدة
 

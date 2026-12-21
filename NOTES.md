@@ -166,3 +166,31 @@ Proposed fixes (not implemented):
 so the JSON had no `Z` and the browser treated them as local time. `TaskService` and
 `ViewerService` now mark them as UTC, like the Staff and Archive services already do.
 No database or frontend change. Test: `ViewerAccessTests.CompletionTimesAreSentAsUtc`.
+
+## Retry queue with TTL (2026-12-21)
+
+The email consumer used to retry inside itself (`Task.Delay` 2s, 4s) while holding the
+message, so with `prefetchCount: 1` one failing email blocked everything behind it.
+Now it makes one attempt; on failure it publishes the message to a retry queue and acks
+the original. Retry queues have no consumer: when `x-message-ttl` expires RabbitMQ
+dead-letters the message to the `notifications` exchange (routing key `email`), which
+puts it back on the main queue. The attempt count lives in the `x-retry-count` header,
+so a restart cannot lose it. 1 attempt + 3 retries = 4 attempts, then the DLQ.
+
+Publish to the retry queue first, ack second: a crash in between duplicates the message
+(absorbed by `ProcessedNotificationMessages`) instead of losing it.
+
+Backoff 10s / 30s / 90s — two ways to do it:
+
+| | A. One queue per delay (chosen) | B. One queue, TTL set per message |
+|---|---|---|
+| How | `retry.10s`, `retry.30s`, `retry.90s`, each with a fixed `x-message-ttl` | one queue, `Expiration` property on each message |
+| Pro | Every queue is FIFO with the same TTL, so the oldest message always expires first | Only one queue to declare |
+| Con | Three queues to declare and keep identical in every service | RabbitMQ only expires from the head of the queue, so a 90s message in front holds back 10s messages behind it |
+
+Chosen A for that reason. Not yet confirmed by an experiment on this project: B's
+head-of-line blocking is documented RabbitMQ behaviour, not something I measured here.
+
+Dev test hook: `LoggingEmailSender` throws for addresses ending in `@fail.test`.
+Tests: `RetryPolicyTests` (queue order, DLQ after 3 retries, 4 attempts total).
+Still to do: live run against RabbitMQ and a screenshot of the management UI.
