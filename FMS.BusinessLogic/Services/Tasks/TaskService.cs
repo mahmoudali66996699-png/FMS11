@@ -36,7 +36,7 @@ namespace FMS.BusinessLogic.Services.Tasks
                 RoomId = x.RoomId,
                 Description = x.Description,
                 Status = x.Status,
-                CompletedAt = x.CompletedAt,
+                CompletedAt = x.CompletedAt.HasValue ? DateTime.SpecifyKind(x.CompletedAt.Value, DateTimeKind.Utc) : null,
                 Note = x.Note,
                 ExecutorId = x.ExecutorId,
                 ExecutorName = x.ExecutorName

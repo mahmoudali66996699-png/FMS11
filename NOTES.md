@@ -159,3 +159,10 @@ Proposed fixes (not implemented):
    the API rejects requests without it via middleware. Works when the network cannot be
    locked down, but the secret must be stored and rotated.
 3. **mTLS** between Gateway and API.
+
+## Task completion time showed 3 hours early (2026-12-15)
+
+`CompletedAt` is stored in UTC, but values read from the database have no `DateTimeKind`,
+so the JSON had no `Z` and the browser treated them as local time. `TaskService` and
+`ViewerService` now mark them as UTC, like the Staff and Archive services already do.
+No database or frontend change. Test: `ViewerAccessTests.CompletionTimesAreSentAsUtc`.

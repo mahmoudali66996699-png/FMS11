@@ -4,6 +4,8 @@ using System.Text;
 using FMS.BusinessLogic.DTOs.Viewer;
 using FMS.BusinessLogic.Services;
 using FMS.BusinessLogic.Services.Scan;
+using FMS.BusinessLogic.Services.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using FMS.BusinessLogic.Services.Viewer;
 using FMS.Common;
 using FMS.Controllers;
@@ -59,7 +61,7 @@ public sealed class ViewerAccessTests
     {
         public Task<List<RoomTaskDto>> GetAllTasksByRoomAsync(int roomId) => Task.FromResult(new List<RoomTaskDto>
         {
-            new() { RoomTaskColumnId = 1, Description = "Check valve", Status = "Done", Note = "secret note", ExecutorId = 9, ExecutorName = "Sara" },
+            new() { RoomTaskColumnId = 1, Description = "Check valve", Status = "Done", CompletedAt = new DateTime(2026, 12, 15, 4, 58, 0), Note = "secret note", ExecutorId = 9, ExecutorName = "Sara" },
             new() { RoomTaskColumnId = 2, Description = "Log pressure", Status = "Pending", Note = "internal", ExecutorId = null }
         });
         public Task<TaskInstance?> GetTaskInstanceByIdAsync(int taskInstanceId) => throw new NotSupportedException();
@@ -144,6 +146,22 @@ public sealed class ViewerAccessTests
         Assert.Equal(
             new[] { "CompletedAt", "Description", "ExecutorName", "Note", "RoomTaskColumnId", "Status" },
             exposed);
+    }
+
+    [Fact]
+    public async Task CompletionTimesAreSentAsUtc()
+    {
+        var viewer = new ViewerService(new MemoryRooms(), new MemoryTasks());
+        var tasks = new TaskService(new MemoryTasks(), NullLogger<TaskService>.Instance);
+
+        var fromViewer = (await viewer.GetRoomViewAsync(42)).Data!.Tasks;
+        var fromRoom = (await tasks.GetAllTasksByRoomAsync(42)).Data!;
+
+        Assert.Equal(DateTimeKind.Utc, fromViewer[0].CompletedAt!.Value.Kind);
+        Assert.Equal(DateTimeKind.Utc, fromRoom[0].CompletedAt!.Value.Kind);
+        Assert.Equal(4, fromRoom[0].CompletedAt!.Value.Hour);
+        Assert.Null(fromViewer[1].CompletedAt);
+        Assert.Null(fromRoom[1].CompletedAt);
     }
 
     [Fact]

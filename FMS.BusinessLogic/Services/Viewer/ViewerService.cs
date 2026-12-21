@@ -31,7 +31,7 @@ namespace FMS.BusinessLogic.Services.Viewer
                     RoomTaskColumnId = t.RoomTaskColumnId,
                     Description = t.Description ?? string.Empty,
                     Status = t.Status,
-                    CompletedAt = t.CompletedAt,
+                    CompletedAt = t.CompletedAt.HasValue ? DateTime.SpecifyKind(t.CompletedAt.Value, DateTimeKind.Utc) : null,
                     Note = t.Note,
                     ExecutorName = t.ExecutorName
                 })
